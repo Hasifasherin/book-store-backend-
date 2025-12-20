@@ -5,7 +5,7 @@ declare global {
     interface Request {
       user?: {
         id: string;
-        role: "admin" | "user";
+        role: "buyer" | "seller" | "admin";
       };
     }
   }

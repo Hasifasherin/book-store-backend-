@@ -8,7 +8,7 @@ export interface IUser extends Document {
   gender: "m" | "f";
   dob: Date;
   password: string;
-  role: "user" | "admin";
+  role: "buyer" | "seller" | "admin";
 }
 
 const userSchema = new Schema<IUser>(
@@ -48,8 +48,8 @@ const userSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: ["user", "admin"],
-      default: "user"
+      enum: ["buyer", "seller", "admin"],
+      default: "buyer"
     }
   },
   { timestamps: true }

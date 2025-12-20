@@ -3,9 +3,13 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User";
 
+// ===============================
 // Generate JWT Token
-
-const generateToken = (id: string, role: string) => {
+// ===============================
+const generateToken = (
+  id: string,
+  role: "buyer" | "seller" | "admin"
+) => {
   if (!process.env.JWT_SECRET) {
     throw new Error("JWT_SECRET is not defined");
   }
@@ -15,7 +19,9 @@ const generateToken = (id: string, role: string) => {
   });
 };
 
-/** REGISTER USER */
+// ===============================
+// REGISTER USER (Buyer / Seller)
+// ===============================
 export const signUpUser = async (req: Request, res: Response) => {
   try {
     const {
@@ -26,10 +32,11 @@ export const signUpUser = async (req: Request, res: Response) => {
       gender,
       dob,
       password,
-      confirmPassword
+      confirmPassword,
+      role
     } = req.body;
 
-    //  Required fields check
+    // Required fields
     if (
       !firstName ||
       !lastName ||
@@ -43,26 +50,26 @@ export const signUpUser = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "All fields are required" });
     }
 
-    //  Phone number validation (10 digits)
+    // Phone validation
     if (!/^[0-9]{10}$/.test(phone)) {
       return res
         .status(400)
         .json({ message: "Phone number must be 10 digits" });
     }
 
-    //  Gender validation
+    // Gender validation
     if (!["m", "f"].includes(gender)) {
       return res
         .status(400)
         .json({ message: "Gender must be 'm' or 'f'" });
     }
 
-    //  Password match
+    // Password match
     if (password !== confirmPassword) {
       return res.status(400).json({ message: "Passwords do not match" });
     }
 
-    //  Password strength validation
+    // Password strength
     const passwordRegex =
       /^(?=.*[A-Za-z])(?=.*\d)(?=.*[@$!%*#?&]).{8,}$/;
 
@@ -73,17 +80,21 @@ export const signUpUser = async (req: Request, res: Response) => {
       });
     }
 
-    //  Check if user already exists
+    // User exists check
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({ message: "User already exists" });
     }
 
-    //  Hash password
+    // ✅ Role enforcement (NO admin signup)
+    const allowedRoles = ["buyer", "seller"];
+    const finalRole = allowedRoles.includes(role) ? role : "buyer";
+
+    // Hash password
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    //  Create user
+    // Create user
     const user = await User.create({
       firstName,
       lastName,
@@ -91,31 +102,31 @@ export const signUpUser = async (req: Request, res: Response) => {
       phone,
       gender,
       dob,
-      password: hashedPassword
+      password: hashedPassword,
+      role: finalRole
     });
 
-    //  Send response
+    // Response
     res.status(201).json({
-    _id: user._id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    email: user.email,
-    phone: user.phone,
-    gender: user.gender,
-    dob: user.dob,
-    role: user.role,
-    token: generateToken(user._id.toString(), user.role),
-  });
+      user: {
+        _id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role
+      },
+      token: generateToken(user._id.toString(), user.role)
+    });
   } catch (error) {
     res.status(500).json({
-      message: "User registration failed",
-      error
+      message: "User registration failed"
     });
   }
 };
 
-//LOGIN USER
- 
+// ===============================
+// LOGIN USER (Buyer / Seller / Admin)
+// ===============================
 export const loginUser = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
@@ -127,27 +138,48 @@ export const loginUser = async (req: Request, res: Response) => {
         .json({ message: "Email and password are required" });
     }
 
-    //  Find user
+    // 🔐 ADMIN LOGIN (single predefined admin)
+    if (email === process.env.ADMIN_EMAIL) {
+      if (password !== process.env.ADMIN_PASSWORD) {
+        return res.status(401).json({ message: "Invalid admin credentials" });
+      }
+
+      return res.status(200).json({
+        user: {
+          _id: "admin",
+          firstName: "Admin",
+          lastName: "User",
+          email,
+          role: "admin"
+        },
+        token: generateToken("admin", "admin")
+      });
+    }
+
+    // Normal user login
     const user = await User.findOne({ email });
     if (!user) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
-    //  Compare password
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
-    //  Send token
     res.status(200).json({
-      role: user.role,
+      user: {
+        _id: user._id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role
+      },
       token: generateToken(user._id.toString(), user.role)
     });
   } catch (error) {
     res.status(500).json({
-      message: "Login failed",
-      error
+      message: "Login failed"
     });
   }
 };

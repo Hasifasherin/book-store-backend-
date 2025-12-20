@@ -11,10 +11,11 @@ export const protect = (req: Request, res: Response, next: NextFunction) => {
   const token = authHeader.split(" ")[1];
 
   try {
+    // ✅ Updated role type
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET as string
-    ) as { id: string; role: "admin" | "user" };
+    ) as { id: string; role: "buyer" | "seller" | "admin" };
 
     req.user = decoded;
     next();
